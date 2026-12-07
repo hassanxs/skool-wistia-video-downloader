@@ -131,8 +131,10 @@ def run(cmd):
     return subprocess.run(cmd, capture_output=True, text=True)
 
 
-def download(url, referer, out_path, ffmpeg):
+def build_ffmpeg_cmd(url, referer, out_path, ffmpeg, progress=False):
     cmd = [ffmpeg, "-y", "-loglevel", "error"]
+    if progress:
+        cmd += ["-nostats", "-progress", "pipe:1"]
     headers = ""
     if referer:
         headers += "Referer: %s\r\n" % referer
@@ -140,6 +142,11 @@ def download(url, referer, out_path, ffmpeg):
     if headers:
         cmd += ["-headers", headers]
     cmd += ["-i", url, "-c", "copy", out_path]
+    return cmd
+
+
+def download(url, referer, out_path, ffmpeg):
+    cmd = build_ffmpeg_cmd(url, referer, out_path, ffmpeg, progress=False)
     result = run(cmd)
     return result.returncode == 0, (result.stderr or "").strip()
 
