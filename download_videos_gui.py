@@ -280,6 +280,14 @@ class App(tk.Tk):
         )
         self.theme_btn.pack(side="left")
 
+        self.exit_btn = ttk.Button(
+            header_right,
+            text="Exit",
+            command=self._on_close,
+            width=8,
+        )
+        self.exit_btn.pack(side="left", padx=(8, 0))
+
         self.header_sep = tk.Frame(self, height=1)
         self.header_sep.pack(fill="x", side="top")
 
