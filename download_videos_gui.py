@@ -881,8 +881,8 @@ class App(tk.Tk):
 
     def parse(self):
         text = self.paste.get("1.0", "end")
-        urls = extract_urls(text)
-        if not urls:
+        entries = dv.extract_entries(text)
+        if not entries:
             messagebox.showinfo(
                 "No links found",
                 "No .m3u8 or .mp4 URLs were found in the pasted text.",
@@ -890,16 +890,21 @@ class App(tk.Tk):
             return
         known = self.existing_urls()
         added = 0
-        for url in urls:
+        titled = 0
+        for entry in entries:
+            url = entry["url"]
             if url in known:
                 continue
-            self._add_queue_item(url)
+            name = entry.get("name", "")
+            if name:
+                titled += 1
+            self._add_queue_item(url, name=name, referer=entry.get("referer", ""))
             known.add(url)
             added += 1
         self._update_summary()
         self.log(
-            "Parsed %d URL(s), added %d new (skipped %d duplicate(s))."
-            % (len(urls), added, len(urls) - added)
+            "Parsed %d URL(s), added %d new (%d with titles, skipped %d duplicate(s))."
+            % (len(entries), added, titled, len(entries) - added)
         )
 
     def load_list(self):

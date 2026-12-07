@@ -101,12 +101,22 @@ def extract_urls(text):
     return unique
 
 
-def parse_entries(path):
-    """Parse the input file into a deduplicated list of {url, referer, name}."""
+def extract_entries(text):
+    """Parse text/HTML into a deduplicated list of {url, referer, name}.
+
+    Supports:
+      * Single-line formats: <url>, <url><TAB><name>, <url><TAB><referer><TAB><name> (or '|')
+      * Two-line alternating format:
+            <url>
+            <Title>
+      * Raw HTML / mixed text containing .m3u8 or .mp4 URLs
+      * '#referer <url>' directive lines
+    """
     entries = []
     seen_urls = set()
     default_referer = ""
-    text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
+    pending_title_entry = None
+
     for raw in text.splitlines():
         line = raw.strip()
         if not line:
@@ -117,30 +127,60 @@ def parse_entries(path):
                 default_referer = match.group(1)
             continue
 
-        if "\t" in line:
-            parts = line.split("\t")
-        elif "|" in line:
-            parts = line.split("|")
-        else:
-            parts = [line]
-        parts = [p.strip() for p in parts if p.strip()]
-        if not parts:
+        # Direct URL line (optionally TAB or '|' separated with referer/name)
+        if re.match(r"^https?://", line, re.IGNORECASE):
+            if "\t" in line:
+                parts = line.split("\t")
+            elif "|" in line:
+                parts = line.split("|")
+            else:
+                parts = [line]
+            parts = [p.strip() for p in parts if p.strip()]
+            if not parts:
+                pending_title_entry = None
+                continue
+
+            url = html_mod.unescape(parts[0])
+            if url in seen_urls:
+                pending_title_entry = None
+                continue
+            seen_urls.add(url)
+
+            referer = ""
+            name = ""
+            for field in parts[1:]:
+                if field.lower().startswith("http") and not referer:
+                    referer = field
+                elif not name:
+                    name = field
+            entry = {"url": url, "referer": referer or default_referer, "name": name}
+            entries.append(entry)
+            pending_title_entry = entry if not name else None
             continue
 
-        url = html_mod.unescape(parts[0])
-        if url in seen_urls:
+        # Embedded stream URLs (e.g. pasted raw HTML like <mux-video ...>)
+        found_urls = extract_urls(line)
+        if found_urls:
+            pending_title_entry = None
+            for url in found_urls:
+                if url in seen_urls:
+                    continue
+                seen_urls.add(url)
+                entries.append({"url": url, "referer": default_referer, "name": ""})
             continue
-        seen_urls.add(url)
 
-        referer = ""
-        name = ""
-        for field in parts[1:]:
-            if field.lower().startswith("http") and not referer:
-                referer = field
-            elif not name:
-                name = field
-        entries.append({"url": url, "referer": referer or default_referer, "name": name})
+        # Plain text line immediately following a nameless URL line -> treat as title
+        if pending_title_entry is not None and not line.startswith("<"):
+            pending_title_entry["name"] = line
+            pending_title_entry = None
+
     return entries
+
+
+def parse_entries(path):
+    """Parse an input file into a deduplicated list of {url, referer, name}."""
+    text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
+    return extract_entries(text)
 
 
 def resolve_referer(url, referer, cli_default):
