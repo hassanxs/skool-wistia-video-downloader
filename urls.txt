@@ -1,0 +1,26 @@
+# ============================================================================
+#  download_videos.py  -  URL list
+#  One video per line. Format:
+#      <url>
+#      <url><TAB><name>
+#      <url><TAB><referer>
+#      <url><TAB><referer><TAB><name>
+#  Lines starting with '#' are ignored. You can use '|' instead of TAB.
+#  An extra field is the REFERER only if it starts with 'http'; otherwise
+#  it is used as the file NAME. Referer is auto-detected for Skool links.
+# ============================================================================
+
+# Optional: a default referer for every line below (per-line referer overrides it).
+# Referer is auto-detected for stream.video.skool.com, so Skool links need nothing.
+#referer https://www.skool.com/
+
+# --- Skool / MUX (referer auto-detected) ---
+#https://stream.video.skool.com/CKpFBUHW6QAvc1e52hnD6ClHgm14FzpxclG5ffiXXMo.m3u8?token=...
+
+# --- Wistia (no referer needed) ---
+#https://fast.wistia.com/embed/medias/5sbh8hjvcs.m3u8
+
+# --- Custom name example ---
+#https://fast.wistia.com/embed/medias/5sbh8hjvcs.m3u8		my_wistia_video
+
+# Paste your URLs below (one per line):
