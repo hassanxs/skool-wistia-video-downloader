@@ -13,11 +13,9 @@ Run it with:  python download_videos_gui.py
 """
 
 import concurrent.futures
-import html as html_mod
 import json
 import os
 import queue
-import re
 import subprocess
 import sys
 import threading
@@ -30,8 +28,10 @@ from urllib.parse import urlparse
 
 import download_videos as dv
 
-# Matches a URL and stops at whitespace, a quote, an angle bracket or a slash-escape.
-URL_RE = re.compile(r'https?://[^\s"\'<>\\]+', re.IGNORECASE)
+# Re-export shared helpers from download_videos
+extract_urls = dv.extract_urls
+format_duration = dv.format_duration
+format_size = dv.format_size
 
 CONFIG_PATH = Path(__file__).resolve().parent / "gui_config.json"
 SUBPROCESS_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -108,24 +108,6 @@ STATUS_LABELS = {
 }
 
 
-def extract_urls(text):
-    """Pull the video stream URLs out of arbitrary pasted text/HTML."""
-    text = html_mod.unescape(text)  # &amp; -> &, etc.
-    urls = []
-    for match in URL_RE.finditer(text):
-        url = match.group(0).rstrip(".,;)")
-        low = url.lower()
-        if ".m3u8" in low or ".mp4" in low:  # keep only stream/media URLs
-            urls.append(url)
-    seen = set()
-    unique = []
-    for url in urls:
-        if url not in seen:
-            seen.add(url)
-            unique.append(url)
-    return unique
-
-
 def detect_source(url):
     """Return a short human-readable host badge for a URL."""
     host = (urlparse(url).hostname or "").lower()
@@ -136,29 +118,6 @@ def detect_source(url):
     if "mux.com" in host:
         return "Mux"
     return host or "Web"
-
-
-def format_duration(seconds):
-    """Format seconds as MM:SS or H:MM:SS."""
-    if seconds is None or seconds < 0:
-        return "--:--"
-    total = int(round(seconds))
-    hrs, rem = divmod(total, 3600)
-    mins, secs = divmod(rem, 60)
-    if hrs:
-        return "%d:%02d:%02d" % (hrs, mins, secs)
-    return "%02d:%02d" % (mins, secs)
-
-
-def format_size(num_bytes):
-    """Format a byte count cleanly."""
-    if num_bytes is None or num_bytes < 0:
-        return ""
-    if num_bytes < 1024 * 1024:
-        return "%.0f KB" % (num_bytes / 1024.0)
-    if num_bytes < 1024 * 1024 * 1024:
-        return "%.1f MB" % (num_bytes / (1024.0 * 1024.0))
-    return "%.2f GB" % (num_bytes / (1024.0 * 1024.0 * 1024.0))
 
 
 def probe_duration_quiet(path, ffprobe):
@@ -890,12 +849,17 @@ class App(tk.Tk):
         if not clean_name:
             clean_name = dv.default_name(url)
         source = detect_source(url)
+        token_info = dv.check_token_expiry(url)
+        progress_hint = "-"
+        if token_info and token_info["expired"]:
+            progress_hint = "Token %s" % token_info["summary"]
+            self.log("WARNING: %s -> token %s" % (clean_name, token_info["summary"]))
         idx = len(self.tree.get_children())
         stripe = "odd" if idx % 2 else "even"
         iid = self.tree.insert(
             "",
             "end",
-            values=(clean_name, source, url, "-", STATUS_LABELS["queued"]),
+            values=(clean_name, source, url, progress_hint, STATUS_LABELS["queued"]),
             tags=("queued", stripe),
         )
         self._item_meta[iid] = {"referer": referer, "status_key": "queued", "out_path": ""}
