@@ -283,6 +283,32 @@ class App(tk.Tk):
         self.header_sep = tk.Frame(self, height=1)
         self.header_sep.pack(fill="x", side="top")
 
+        # Bottom status bar (packed before main_wrap so it is never clipped)
+        self.statusbar = tk.Frame(self, height=28)
+        self.statusbar.pack(fill="x", side="bottom")
+        self.statusbar.pack_propagate(False)
+
+        self.status_sep = tk.Frame(self, height=1)
+        self.status_sep.pack(fill="x", side="bottom")
+
+        self.summary_var = tk.StringVar(value="Queue empty")
+        self.summary_lbl = tk.Label(
+            self.statusbar,
+            textvariable=self.summary_var,
+            font=("Segoe UI", 9),
+            anchor="w",
+        )
+        self.summary_lbl.pack(side="left", padx=12)
+
+        self.activity_var = tk.StringVar(value="Idle")
+        self.activity_lbl = tk.Label(
+            self.statusbar,
+            textvariable=self.activity_var,
+            font=("Segoe UI", 9),
+            anchor="e",
+        )
+        self.activity_lbl.pack(side="right", padx=12)
+
         # Main container
         self.main_wrap = ttk.Frame(self, padding=(12, 10, 12, 6))
         self.main_wrap.pack(fill="both", expand=True)
@@ -299,26 +325,8 @@ class App(tk.Tk):
         )
         self.paned.add(paste_frame, weight=2)
 
-        paste_text_wrap = ttk.Frame(paste_frame)
-        paste_text_wrap.pack(fill="both", expand=True)
-
-        self.paste = tk.Text(
-            paste_text_wrap,
-            height=5,
-            wrap="word",
-            font=("Consolas", 9),
-            relief="flat",
-            borderwidth=1,
-            highlightthickness=1,
-            undo=True,
-        )
-        self.paste.pack(side="left", fill="both", expand=True)
-        sb_paste = ttk.Scrollbar(paste_text_wrap, orient="vertical", command=self.paste.yview)
-        sb_paste.pack(side="right", fill="y")
-        self.paste.config(yscrollcommand=sb_paste.set)
-
         paste_btns = ttk.Frame(paste_frame)
-        paste_btns.pack(fill="x", pady=(6, 0))
+        paste_btns.pack(side="bottom", fill="x", pady=(6, 0))
 
         ttk.Button(
             paste_btns,
@@ -341,6 +349,24 @@ class App(tk.Tk):
             command=lambda: self.paste.delete("1.0", "end"),
         ).pack(side="right")
 
+        paste_text_wrap = ttk.Frame(paste_frame)
+        paste_text_wrap.pack(side="top", fill="both", expand=True)
+
+        self.paste = tk.Text(
+            paste_text_wrap,
+            height=4,
+            wrap="word",
+            font=("Consolas", 9),
+            relief="flat",
+            borderwidth=1,
+            highlightthickness=1,
+            undo=True,
+        )
+        self.paste.pack(side="left", fill="both", expand=True)
+        sb_paste = ttk.Scrollbar(paste_text_wrap, orient="vertical", command=self.paste.yview)
+        sb_paste.pack(side="right", fill="y")
+        self.paste.config(yscrollcommand=sb_paste.set)
+
         # ---- Pane 2: Queue Table ----
         queue_frame = ttk.LabelFrame(
             self.paned,
@@ -349,8 +375,38 @@ class App(tk.Tk):
         )
         self.paned.add(queue_frame, weight=5)
 
+        # Queue toolbar (packed before tree_wrap so buttons are never clipped)
+        qbar = ttk.Frame(queue_frame)
+        qbar.pack(side="bottom", fill="x", pady=(6, 0))
+
+        ttk.Label(qbar, text="Name:").pack(side="left")
+        self.name_var = tk.StringVar()
+        self.name_entry = ttk.Entry(qbar, textvariable=self.name_var, width=28)
+        self.name_entry.pack(side="left", padx=(4, 4))
+        self.name_entry.bind("<Return>", lambda _e: self.apply_name())
+
+        ttk.Button(qbar, text="Apply", command=self.apply_name).pack(side="left")
+        ttk.Separator(qbar, orient="vertical").pack(side="left", fill="y", padx=8, pady=2)
+
+        ttk.Button(qbar, text="Up", width=4, command=lambda: self.move_selected(-1)).pack(
+            side="left"
+        )
+        ttk.Button(qbar, text="Down", width=5, command=lambda: self.move_selected(1)).pack(
+            side="left", padx=(4, 0)
+        )
+        ttk.Separator(qbar, orient="vertical").pack(side="left", fill="y", padx=8, pady=2)
+
+        ttk.Button(qbar, text="Retry Failed", command=self.retry_failed).pack(side="left")
+        ttk.Button(qbar, text="Remove", command=self.remove_selected).pack(
+            side="left", padx=(4, 0)
+        )
+        ttk.Button(qbar, text="Clear Done", command=self.clear_done).pack(
+            side="left", padx=(4, 0)
+        )
+        ttk.Button(qbar, text="Clear All", command=self.clear_all).pack(side="right")
+
         tree_wrap = ttk.Frame(queue_frame)
-        tree_wrap.pack(fill="both", expand=True)
+        tree_wrap.pack(side="top", fill="both", expand=True)
 
         cols = ("name", "source", "url", "progress", "status")
         self.tree = ttk.Treeview(
@@ -379,36 +435,6 @@ class App(tk.Tk):
         self.tree.bind("<<TreeviewSelect>>", self._on_tree_select)
         self.tree.bind("<Double-1>", self._on_tree_double_click)
         self.tree.bind("<Button-3>", self._on_tree_right_click)
-
-        # Queue toolbar
-        qbar = ttk.Frame(queue_frame)
-        qbar.pack(fill="x", pady=(6, 0))
-
-        ttk.Label(qbar, text="Name:").pack(side="left")
-        self.name_var = tk.StringVar()
-        self.name_entry = ttk.Entry(qbar, textvariable=self.name_var, width=28)
-        self.name_entry.pack(side="left", padx=(4, 4))
-        self.name_entry.bind("<Return>", lambda _e: self.apply_name())
-
-        ttk.Button(qbar, text="Apply", command=self.apply_name).pack(side="left")
-        ttk.Separator(qbar, orient="vertical").pack(side="left", fill="y", padx=8, pady=2)
-
-        ttk.Button(qbar, text="Up", width=4, command=lambda: self.move_selected(-1)).pack(
-            side="left"
-        )
-        ttk.Button(qbar, text="Down", width=5, command=lambda: self.move_selected(1)).pack(
-            side="left", padx=(4, 0)
-        )
-        ttk.Separator(qbar, orient="vertical").pack(side="left", fill="y", padx=8, pady=2)
-
-        ttk.Button(qbar, text="Retry Failed", command=self.retry_failed).pack(side="left")
-        ttk.Button(qbar, text="Remove", command=self.remove_selected).pack(
-            side="left", padx=(4, 0)
-        )
-        ttk.Button(qbar, text="Clear Done", command=self.clear_done).pack(
-            side="left", padx=(4, 0)
-        )
-        ttk.Button(qbar, text="Clear All", command=self.clear_all).pack(side="right")
 
         # Context menu for queue
         self.ctx_menu = tk.Menu(self, tearoff=0)
@@ -494,12 +520,16 @@ class App(tk.Tk):
         logf = ttk.LabelFrame(bottom_pane, text="  Activity Log  ", padding=(8, 6))
         logf.pack(fill="both", expand=True)
 
+        log_btns = ttk.Frame(logf)
+        log_btns.pack(side="bottom", fill="x", pady=(4, 0))
+        ttk.Button(log_btns, text="Clear Log", command=self.clear_log).pack(side="right")
+
         log_top = ttk.Frame(logf)
-        log_top.pack(fill="both", expand=True)
+        log_top.pack(side="top", fill="both", expand=True)
 
         self.log_box = tk.Text(
             log_top,
-            height=6,
+            height=4,
             wrap="word",
             state="disabled",
             font=("Consolas", 9),
@@ -511,36 +541,6 @@ class App(tk.Tk):
         sb_log = ttk.Scrollbar(log_top, orient="vertical", command=self.log_box.yview)
         sb_log.pack(side="right", fill="y")
         self.log_box.config(yscrollcommand=sb_log.set)
-
-        log_btns = ttk.Frame(logf)
-        log_btns.pack(fill="x", pady=(4, 0))
-        ttk.Button(log_btns, text="Clear Log", command=self.clear_log).pack(side="right")
-
-        # Bottom status bar
-        self.status_sep = tk.Frame(self, height=1)
-        self.status_sep.pack(fill="x", side="bottom")
-
-        self.statusbar = tk.Frame(self, height=28)
-        self.statusbar.pack(fill="x", side="bottom")
-        self.statusbar.pack_propagate(False)
-
-        self.summary_var = tk.StringVar(value="Queue empty")
-        self.summary_lbl = tk.Label(
-            self.statusbar,
-            textvariable=self.summary_var,
-            font=("Segoe UI", 9),
-            anchor="w",
-        )
-        self.summary_lbl.pack(side="left", padx=12)
-
-        self.activity_var = tk.StringVar(value="Idle")
-        self.activity_lbl = tk.Label(
-            self.statusbar,
-            textvariable=self.activity_var,
-            font=("Segoe UI", 9),
-            anchor="e",
-        )
-        self.activity_lbl.pack(side="right", padx=12)
 
     # ------------------------------------------------------------ theming
     def toggle_theme(self):
